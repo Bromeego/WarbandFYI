@@ -107,7 +107,7 @@ local function EventsFor(summary, guid, kind)
             list[#list + 1] = event
         end
     end
-    return list
+    return WBF.Events.Collapse(list)
 end
 
 function WBF.UI.CharacterDetail.Attach(parent)
@@ -422,10 +422,13 @@ local function OtherProgress(counts)
         rows[#rows + 1] = { label = label, value = value, color = color }
     end
     if (counts.renown or 0) > 0 then
-        add("Renown", tostring(counts.renown))
+        add(WBF.Client.RenownName(), tostring(counts.renown))
     end
     if (counts.reputation or 0) ~= 0 then
         add("Reputation", WBF.Format.Signed(counts.reputation), (counts.reputation or 0) > 0 and WBF.UI.Colors.green or WBF.UI.Colors.red)
+    end
+    if (counts.weaponSkills or 0) > 0 then
+        add("Weapon Skills", tostring(counts.weaponSkills))
     end
     if (counts.worldQuests or 0) > 0 then
         add("World Quests", tostring(counts.worldQuests))

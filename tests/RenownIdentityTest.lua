@@ -172,6 +172,20 @@ check("login settle absorbs the first readings", events() == 0 and levelOf(70) =
 WBF.Reputation.Observe(70, { level = 5, name = "Delves: Season 2" }, now + 20)
 check("increase after settle is presented from the settled baseline", events() == 1 and db.events[1].previous == 4 and db.events[1].new == 5)
 
+-- WoW: Forever: the Legacy Reward Track arrives as a major faction and is
+-- worded as Legacy, not Renown. Older saved events lose the Renown prefix.
+resetDb()
+now = 9000
+WBF.Client = { IsForever = function() return true end }
+db.events[1] = { eventType = "renown", text = "Renown with Legacy Track  1 -> 2", meta = {} }
+WBF.Reputation.Scan()
+check("forever relabels saved legacy events", db.events[1].text == "Legacy Track  1 -> 2")
+db.events = {}
+WBF.Reputation.Observe(80, { level = 2, name = "Legacy Track" }, now + 100)
+WBF.Reputation.Observe(80, { level = 3, name = "Legacy Track" }, now + 120)
+check("forever legacy text has no renown prefix", events() == 1 and db.events[1].text:sub(1, 12) == "Legacy Track")
+WBF.Client = nil
+
 if failures > 0 then
     print(failures .. " failed")
     os.exit(1)

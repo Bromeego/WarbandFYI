@@ -67,6 +67,7 @@ function WBF.UI.Activity.Render(width)
         end
         return aAt > bAt
     end)
+    list = WBF.Events.Collapse(list)
 
     local limit = math.min(150, #list)
     if limit == 0 then
@@ -93,6 +94,8 @@ function WBF.UI.Activity.Render(width)
                     new = event.new,
                     delta = event.delta,
                     sample = event.sample,
+                    count = event.count,
+                    firstAt = event.firstAt,
                 }
             end
         end

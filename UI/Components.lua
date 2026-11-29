@@ -755,6 +755,8 @@ local function EventAtlases(event)
     elseif kind == WBF.EventType.Profession then
         atlases[#atlases + 1] = "Professions-ChatIcon-Quality-Tier1"
         fallback = "Interface\\Icons\\INV_Misc_Gear_01"
+    elseif kind == WBF.EventType.WeaponSkill then
+        fallback = "Interface\\Icons\\INV_Sword_04"
     elseif kind == WBF.EventType.Prey then
         fallback = "Interface\\Icons\\INV_Misc_MonsterClaw_02"
     elseif kind == WBF.EventType.RareKill then
@@ -812,7 +814,7 @@ function WBF.UI.EventTooltip(tooltip, event)
     if meta.timedText then
         WBF.UI.AddTip(tooltip, meta.timedText == "timed" and "Timed" or "Untimed", WBF.UI.Colors.tipDetail)
     end
-    if event.previous and event.new and (event.eventType == WBF.EventType.ItemLevel or event.eventType == WBF.EventType.Profession or event.eventType == WBF.EventType.Renown) then
+    if event.previous and event.new and (event.eventType == WBF.EventType.ItemLevel or event.eventType == WBF.EventType.Profession or event.eventType == WBF.EventType.WeaponSkill or event.eventType == WBF.EventType.Renown) then
         tooltip:AddLine(WBF.Format.Progression(event.previous, event.new), 0.35, 0.95, 0.48)
     end
     if event.eventType == WBF.EventType.Reputation and event.delta then
@@ -888,7 +890,16 @@ function WBF.UI.EventTooltip(tooltip, event)
             WBF.UI.AddTip(tooltip, meta.eventName, WBF.UI.Colors.gold)
         end
     end
-    if event.at then
+    if (event.count or 1) > 1 then
+        local times = event.count .. " times"
+        if event.eventType == WBF.EventType.Craft then
+            times = "Crafted " .. times
+        end
+        WBF.UI.AddTip(tooltip, times, WBF.UI.Colors.tipDetail)
+    end
+    if event.firstAt and event.at and event.firstAt ~= event.at then
+        tooltip:AddLine(WBF.Time.FormatStamp(event.firstAt) .. "  –  " .. WBF.Time.FormatStamp(event.at), 0.62, 0.64, 0.70)
+    elseif event.at then
         tooltip:AddLine(WBF.Time.FormatStamp(event.at), 0.62, 0.64, 0.70)
     end
     if event.sample then
@@ -1440,6 +1451,9 @@ function WBF.UI.DetailCategory(event)
     if kind == WBF.EventType.Profession then
         return "professions"
     end
+    if kind == WBF.EventType.WeaponSkill then
+        return "weaponSkills"
+    end
     if kind == WBF.EventType.ItemLevel then
         return "itemLevel"
     end
@@ -1472,7 +1486,7 @@ function WBF.UI.EventTextColor(event)
     if event.eventType == WBF.EventType.Reputation and (event.delta or 0) > 0 then
         return WBF.UI.Colors.green[1], WBF.UI.Colors.green[2], WBF.UI.Colors.green[3]
     end
-    if event.eventType == WBF.EventType.Profession and (event.delta or 0) >= 0 then
+    if (event.eventType == WBF.EventType.Profession or event.eventType == WBF.EventType.WeaponSkill) and (event.delta or 0) >= 0 then
         return WBF.UI.Colors.green[1], WBF.UI.Colors.green[2], WBF.UI.Colors.green[3]
     end
     if event.eventType == WBF.EventType.Resource and (event.delta or 0) > 0 then

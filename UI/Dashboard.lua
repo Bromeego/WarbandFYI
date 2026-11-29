@@ -727,11 +727,11 @@ local function TilesFor(summary)
     end
     if totals.renown > 0 then
         add({
-            label = "Renown",
+            label = WBF.Client.RenownName(),
             value = tostring(totals.renown),
             atlases = { "MajorFactions_MapIcons_Centaur_Major" },
             fallback = "Interface\\Icons\\Achievement_Reputation_01",
-            tooltip = "Renown levels gained.",
+            tooltip = WBF.Client.RenownName() .. " levels gained.",
             open = "renown",
         })
     end
@@ -777,6 +777,15 @@ local function TilesFor(summary)
             tooltip = "Profession skill rank changes.",
             open = "professions",
             group = "profession",
+        })
+    end
+    if (totals.weaponSkills or 0) > 0 then
+        add({
+            label = "Weapon Skills",
+            value = tostring(totals.weaponSkills),
+            fallback = "Interface\\Icons\\INV_Sword_04",
+            tooltip = "Weapon and Defense skill-ups.",
+            open = "weaponSkills",
         })
     end
     if totals.mounts > 0 then
@@ -1165,7 +1174,7 @@ function WBF.UI.Dashboard.Render(summary, width)
     end
 
     local tiles = TilesFor(summary)
-    local activity = summary.activity
+    local activity = WBF.Events.Collapse(summary.activity or {})
     local showTiles = #tiles > 0
     local shownActivity = math.min(6, #activity)
     local showActivity = shownActivity > 0

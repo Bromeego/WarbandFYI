@@ -186,6 +186,61 @@ end
 check("chat and scan record one skill-up together", #added == 1 and added[1] == "Leatherworking",
     "added=" .. table.concat(added, ","))
 
+-- Weapon skills ----------------------------------------------------------------
+-- Forever sends weapon and Defense skill-ups through the same chat line.
+
+WBF.Client = { IsForever = function() return true end }
+check("weapon skill is not a profession", not WBF.Professions.IsProfessionName("Staves"))
+check("defense is not a profession", not WBF.Professions.IsProfessionName("Defense"))
+check("first aid is a profession", WBF.Professions.IsProfessionName("First Aid"))
+check("a scanned profession is known", WBF.Professions.IsProfessionName("leatherworking"))
+
+before = #db.events
+WBF.Professions.FromChat("Your skill in Staves has increased to 94.")
+WBF.Professions.FromChat("Your skill in Staves has increased to 95.")
+WBF.Professions.FromChat("You have gained the Wands skill.")
+local weapon = {}
+for index = before + 1, #db.events do
+    weapon[#weapon + 1] = db.events[index]
+end
+check("weapon skill-ups get their own type", #weapon == 3 and weapon[1].eventType == "weaponSkill" and weapon[3].eventType == "weaponSkill",
+    "added=" .. #weapon)
+check("weapon skill-up remembers its rank", character.weaponSkills and character.weaponSkills.Staves == 95)
+check("second weapon skill-up has a range", weapon[2] and weapon[2].previous == 94 and weapon[2].new == 95)
+check("weapon ranks stay out of professions", character.professionByName == nil or character.professionByName["Staves"] == nil)
+before = #db.events
+WBF.Professions.FromChat("Your skill in First Aid has increased to 137.")
+check("first aid skill-up is a profession", #db.events == before + 1 and db.events[#db.events].eventType == "profession"
+    and db.events[#db.events].meta.profession == "First Aid")
+
+db.events[#db.events + 1] = skillUp(90, now - 50, "Staves", 92, 93)
+db.events[#db.events + 1] = skillUp(91, now - 40, "Defense", 130, 131)
+character.professionByName = { Unarmed = 38, Fishing = 130 }
+local count = #db.events
+local moved = WBF.Professions.ReclassifyWeaponSkills()
+check("saved weapon skill-ups are converted, not removed", moved == 2 and #db.events == count, "moved=" .. tostring(moved))
+local converted = 0
+for index = 1, #db.events do
+    local event = db.events[index]
+    if (event.id == 90 or event.id == 91) and event.eventType == "weaponSkill" and event.meta.weaponSkill then
+        converted = converted + 1
+    end
+end
+check("converted records keep their data", converted == 2)
+check("weapon chat ranks move to the weapon store", character.professionByName.Unarmed == nil and character.weaponSkills.Unarmed == 38
+    and character.professionByName.Fishing == 130)
+local kinds = {}
+for index = 1, #db.events do
+    if db.events[index].eventType == "profession" then
+        kinds[db.events[index].meta and db.events[index].meta.profession or "?"] = true
+    end
+end
+check("profession records stay professions", kinds["Leatherworking"] and kinds["First Aid"] and kinds["Skinning"] and not kinds["Staves"])
+
+WBF.Client = { IsForever = function() return false end }
+check("retail keeps every skill name", WBF.Professions.IsProfessionName("Staves"))
+WBF.Client = nil
+
 if failures > 0 then
     print(failures .. " failed")
     os.exit(1)

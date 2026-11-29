@@ -49,6 +49,132 @@ function WBF.Professions.ExpansionName(info)
     return expansion
 end
 
+-- WoW: Forever reports weapon and Defense skill-ups ("Your skill in Staves
+-- has increased to 93.") with the same chat line as professions. Only names
+-- that belong to a profession are recorded there. Names come from the game
+-- for these skill lines, with the English names as a fallback, plus any
+-- profession a scan has already stored.
+local FOREVER_PROFESSION_LINES = {
+    [129] = "First Aid",
+    [164] = "Blacksmithing",
+    [165] = "Leatherworking",
+    [171] = "Alchemy",
+    [182] = "Herbalism",
+    [185] = "Cooking",
+    [186] = "Mining",
+    [197] = "Tailoring",
+    [202] = "Engineering",
+    [333] = "Enchanting",
+    [356] = "Fishing",
+    [393] = "Skinning",
+}
+
+local function AddName(set, name)
+    if type(name) == "string" then
+        name = name:match("^%s*(.-)%s*$"):lower()
+        if name ~= "" then
+            set[name] = true
+        end
+    end
+end
+
+function WBF.Professions.KnownNames()
+    local set = {}
+    for skillLineID, english in pairs(FOREVER_PROFESSION_LINES) do
+        AddName(set, english)
+        if C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName then
+            local ok, name = pcall(C_TradeSkillUI.GetTradeSkillDisplayName, skillLineID)
+            if ok then
+                AddName(set, name)
+            end
+        end
+        if C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID then
+            local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoBySkillLineID, skillLineID)
+            if ok and type(info) == "table" then
+                AddName(set, info.professionName)
+                AddName(set, info.parentProfessionName)
+            end
+        end
+    end
+    local db = WBF.Database and WBF.Database.Get and WBF.Database.Get()
+    for _, character in pairs(db and db.characters or {}) do
+        if type(character) == "table" then
+            for _, name in pairs(character.professionNames or {}) do
+                AddName(set, name)
+            end
+            for _, snap in pairs(character.professions or {}) do
+                if type(snap) == "table" then
+                    AddName(set, snap.name)
+                    AddName(set, snap.label)
+                end
+            end
+        end
+    end
+    return set
+end
+
+function WBF.Professions.IsProfessionName(name, known)
+    if not (WBF.Client and WBF.Client.IsForever()) then
+        return true
+    end
+    if type(name) ~= "string" then
+        return false
+    end
+    known = known or WBF.Professions.KnownNames()
+    name = name:match("^%s*(.-)%s*$"):lower()
+    if known[name] then
+        return true
+    end
+    -- A tier name such as "Classic Mining" ends in its profession.
+    for profession in pairs(known) do
+        if #name > #profession and name:sub(-(#profession + 1)) == " " .. profession then
+            return true
+        end
+    end
+    return false
+end
+
+-- Weapon and Defense skill-ups saved on Forever as professions before they
+-- had their own type. They are converted in place at login, never removed,
+-- and their last chat rank moves to the weapon-skill store.
+function WBF.Professions.ReclassifyWeaponSkills()
+    if not (WBF.Client and WBF.Client.IsForever()) or not (WBF.Database and WBF.Database.IsReady()) then
+        return 0
+    end
+    local db = WBF.Database.Get()
+    local known = WBF.Professions.KnownNames()
+    local moved = 0
+    for index = 1, #(db.events or {}) do
+        local event = db.events[index]
+        local meta = type(event) == "table" and event.meta or nil
+        if event.eventType == WBF.EventType.Profession and type(meta) == "table" and (meta.skillUp or meta.learned)
+            and not WBF.Professions.IsProfessionName(meta.profession, known) then
+            event.eventType = WBF.EventType.WeaponSkill
+            event.category = WBF.Category.Progress
+            meta.weaponSkill = true
+            meta.iconAtlas = nil
+            moved = moved + 1
+        end
+    end
+    if moved > 0 and WBF.Aggregator and WBF.Aggregator.MarkDirty then
+        WBF.Aggregator.MarkDirty()
+    end
+    for _, character in pairs(db.characters or {}) do
+        if type(character) == "table" and type(character.professionByName) == "table" then
+            for name, rank in pairs(character.professionByName) do
+                if not WBF.Professions.IsProfessionName(name, known) then
+                    character.weaponSkills = character.weaponSkills or {}
+                    if character.weaponSkills[name] == nil or (tonumber(rank) or 0) > character.weaponSkills[name] then
+                        character.weaponSkills[name] = rank
+                    end
+                    character.professionByName[name] = nil
+                end
+            end
+        end
+    end
+    return moved
+end
+
 local function LineName(info)
     local name = info.professionName or info.parentProfessionName or "Profession"
     local expansion = WBF.Professions.ExpansionName(info)
@@ -81,6 +207,47 @@ local function WasNoted(name, rank)
         end
     end
     return false
+end
+
+local function RecordWeaponSkill(name, rank, learned)
+    if WasNoted("weapon:" .. name, rank or 0) then
+        return
+    end
+    Note("weapon:" .. name, rank or 0)
+    local character = WBF.Characters.GetCurrent()
+    local previous
+    if character and rank then
+        character.weaponSkills = character.weaponSkills or {}
+        previous = character.weaponSkills[name]
+        if previous ~= nil and rank <= previous then
+            return
+        end
+        character.weaponSkills[name] = rank
+    end
+    local text
+    if learned then
+        text = "Learned " .. name
+    elseif previous then
+        text = name .. "  " .. WBF.Format.Progression(previous, rank)
+    else
+        text = name .. " increased to " .. rank
+    end
+    WBF.Events.Add({
+        category = WBF.Category.Progress,
+        eventType = WBF.EventType.WeaponSkill,
+        text = text,
+        previous = previous,
+        new = rank,
+        delta = (previous and rank) and (rank - previous) or nil,
+        meta = {
+            profession = name,
+            weaponSkill = true,
+            skillUp = not learned or nil,
+            learned = learned or nil,
+            eventLabel = learned and ("Learned " .. name) or (name .. " increased"),
+            detail = learned and "" or (previous and (tostring(previous) .. " -> " .. tostring(rank)) or tostring(rank)),
+        },
+    })
 end
 
 local function RecordRank(name, previous, rank)
@@ -483,6 +650,18 @@ function WBF.Professions.FromChat(text)
             if type(name) ~= "string" or name == "" then
                 return
             end
+            if not WBF.Professions.IsProfessionName(name) then
+                -- Forever only: weapon and Defense skills have their own section.
+                if spec.learned then
+                    RecordWeaponSkill(name, nil, true)
+                else
+                    local rank = tonumber(values[spec.rank])
+                    if rank then
+                        RecordWeaponSkill(name, math.floor(rank + 0.5), false)
+                    end
+                end
+                return
+            end
             if spec.learned then
                 RecordLearned(name)
                 return
@@ -555,6 +734,10 @@ function WBF.Professions.Register(bus)
             return
         end
         WBF.Professions.FromChat(text)
+    end)
+
+    bus:On("PLAYER_ENTERING_WORLD", function()
+        WBF.Professions.ReclassifyWeaponSkills()
     end)
 
     bus:On("TRADE_SKILL_LIST_UPDATE", function()

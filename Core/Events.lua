@@ -26,6 +26,8 @@ WBF.EventType = {
     Prey = "prey",
     Resource = "resource",
     RareKill = "rareKill",
+    Craft = "craft",
+    WeaponSkill = "weaponSkill",
 }
 
 WBF.Category = {
@@ -42,6 +44,115 @@ WBF.Category = {
 
 local MAX_EVENTS = 8000
 local TRIM_TO = 7000
+
+-- Repeats of the same thing close together (twenty "Crafted: Heavy Leather"
+-- in a row) read as one line with a count. Gaps longer than this start a new
+-- line.
+local COLLAPSE_GAP = 15 * 60
+
+local function IsSkillUp(event)
+    local meta = type(event.meta) == "table" and event.meta or {}
+    return meta.skillUp == true and type(meta.profession) == "string" and type(event.previous) == "number" and type(event.new) == "number"
+        and (event.eventType == WBF.EventType.Profession or event.eventType == WBF.EventType.WeaponSkill)
+end
+
+local function CollapseKey(event)
+    local meta = type(event.meta) == "table" and event.meta or {}
+    local who = tostring(event.guid or "")
+    local kind = tostring(event.eventType or "")
+    if IsSkillUp(event) then
+        -- Each rank is its own line ("Staves 92 -> 93"), so key on the skill.
+        return who .. "|" .. kind .. "|skill|" .. meta.profession
+    end
+    if event.eventType == WBF.EventType.Craft then
+        -- The label carries the quantity, so key crafts on what was made.
+        local made = meta.itemID or meta.itemName or meta.recipeID or meta.recipeName
+        if made == nil then
+            return nil
+        end
+        return who .. "|craft|" .. tostring(made) .. "|" .. tostring(meta.craftingQuality or "") .. "|" .. tostring(meta.profession or "")
+    end
+    local label = meta.eventLabel or event.text
+    if type(label) ~= "string" or label == "" then
+        return nil
+    end
+    return who .. "|" .. kind .. "|" .. label .. "|" .. tostring(meta.detail or "")
+end
+
+local function CopyTable(source)
+    local copy = {}
+    for key, value in pairs(source or {}) do
+        copy[key] = value
+    end
+    return copy
+end
+
+local function MergedEvent(group)
+    local newest = group[1]
+    local merged = CopyTable(newest)
+    local meta = CopyTable(newest.meta)
+    merged.meta = meta
+    merged.count = #group
+    merged.firstAt = group[#group].at
+    merged.merged = group
+
+    local label
+    if newest.eventType == WBF.EventType.Craft then
+        local quantity = 0
+        for index = 1, #group do
+            local each = group[index].meta and group[index].meta.quantity
+            quantity = quantity + ((type(each) == "number" and each > 0) and each or 1)
+        end
+        meta.quantity = quantity
+        local name = meta.itemName or meta.recipeName or "Item"
+        label = "Crafted: " .. name .. " x" .. tostring(quantity)
+    elseif IsSkillUp(newest) then
+        local oldest = group[#group]
+        local progression = WBF.Format and WBF.Format.Progression
+        local range = progression and progression(oldest.previous, newest.new) or (oldest.previous .. " -> " .. newest.new)
+        merged.previous = oldest.previous
+        merged.new = newest.new
+        merged.delta = newest.new - oldest.previous
+        meta.detail = oldest.previous .. " -> " .. newest.new
+        merged.text = meta.profession .. "  " .. range
+        return merged
+    else
+        label = (meta.eventLabel or newest.text or "") .. "  (x" .. tostring(#group) .. ")"
+    end
+    merged.text = label
+    meta.eventLabel = label
+    return merged
+end
+
+-- Takes a newest-first list of events and returns a new list where runs of
+-- the same event close together become a single entry. A merged entry is a
+-- copy of the newest one with `count`, `firstAt` and `merged` (the originals)
+-- set; its text and meta.eventLabel show the count. Lone events are returned
+-- as they are.
+function WBF.Events.Collapse(list)
+    local out = {}
+    local group, groupKey
+    local function flush()
+        if group then
+            out[#out + 1] = #group > 1 and MergedEvent(group) or group[1]
+        end
+        group, groupKey = nil, nil
+    end
+    for index = 1, #(list or {}) do
+        local event = list[index]
+        local key = CollapseKey(event)
+        local oldest = group and group[#group]
+        if key and key == groupKey and math.abs((oldest.at or 0) - (event.at or 0)) <= COLLAPSE_GAP then
+            group[#group + 1] = event
+        else
+            flush()
+            group = { event }
+            groupKey = key
+        end
+    end
+    flush()
+    return out
+end
 
 function WBF.Events.Add(partial)
     if not WBF.Database.IsReady() then

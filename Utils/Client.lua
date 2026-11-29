@@ -53,6 +53,12 @@ function Client.Name()
     return Client.IsForever() and "WoW: Forever" or "Retail"
 end
 
+-- WoW: Forever has no Renown. Its Legacy Reward Track comes through the same
+-- major-faction API, so those levels are shown as Legacy there.
+function Client.RenownName()
+    return Client.IsForever() and "Legacy" or "Renown"
+end
+
 function Client.Supports(feature)
     if Client.IsForever() and RETAIL_ONLY[feature] then
         return false

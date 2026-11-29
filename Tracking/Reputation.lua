@@ -214,6 +214,29 @@ local function Settling(now, row)
     return settleStart ~= nil and settleUntil ~= nil and now <= settleUntil and row.establishedAt ~= nil and row.establishedAt >= settleStart
 end
 
+local function RenownText(name, previous, newLevel)
+    if WBF.Client and WBF.Client.IsForever() then
+        return name .. "  " .. WBF.Format.Progression(previous, newLevel)
+    end
+    return "Renown with " .. name .. "  " .. WBF.Format.Progression(previous, newLevel)
+end
+
+-- Forever events saved before Legacy had its own wording read
+-- "Renown with Legacy Track". Drop the prefix once they are loaded.
+local function RelabelForever()
+    if not (WBF.Client and WBF.Client.IsForever()) then
+        return
+    end
+    local db = WBF.Database.Get()
+    local events = db and db.events or {}
+    for index = 1, #events do
+        local event = events[index]
+        if event.eventType == WBF.EventType.Renown and type(event.text) == "string" and event.text:sub(1, 12) == "Renown with " then
+            event.text = event.text:sub(13)
+        end
+    end
+end
+
 local function Emit(majorFactionID, row, previous, newLevel)
     if not row.name or previous == nil or newLevel == nil or previous == newLevel then
         return false
@@ -225,7 +248,7 @@ local function Emit(majorFactionID, row, previous, newLevel)
     WBF.Events.Add({
         category = WBF.Category.Reputation,
         eventType = WBF.EventType.Renown,
-        text = "Renown with " .. row.name .. "  " .. WBF.Format.Progression(previous, newLevel),
+        text = RenownText(row.name, previous, newLevel),
         previous = previous,
         new = newLevel,
         delta = newLevel - previous,
@@ -457,6 +480,7 @@ function WBF.Reputation.Scan()
     if not WBF.Database.IsReady() then
         return
     end
+    RelabelForever()
     local root = RenownRoot()
     if type(GetExpansionLevel) == "function" then
         local ok, expansion = pcall(GetExpansionLevel)

@@ -29,14 +29,16 @@ local TITLES = {
     pets = "Pets",
     reputation = "Reputation",
     reputationFaction = "Reputation",
-    renown = "Renown",
-    renownFaction = "Renown",
+    renown = WBF.Client and WBF.Client.RenownName() or "Renown",
+    renownFaction = WBF.Client and WBF.Client.RenownName() or "Renown",
     gold = "Gold",
     prey = "Prey",
     character = "Character",
     itemLevel = "Item Level",
     professions = "Professions",
     professionHistory = "Profession",
+    weaponSkills = "Weapon Skills",
+    weaponSkillHistory = "Weapon Skill",
     petBattles = "Pet Battles",
     resource = "Resource",
 }
@@ -828,8 +830,8 @@ local function DelveHistoryModel(summary, context, events)
     return Finish(model, "No delve runs recorded for " .. name .. " during this period.")
 end
 
-local function ProfessionSummaryRows(events)
-    local list = Select(events, WBF.EventType.Profession)
+local function ProfessionSummaryRows(events, kind, historyDetail)
+    local list = Select(events, kind or WBF.EventType.Profession)
     local visible = {}
     for index = 1, #list do
         if not (list[index].meta and list[index].meta.surface == false) then
@@ -875,17 +877,17 @@ local function ProfessionSummaryRows(events)
             card = true,
             compact = true,
             iconEvent = LatestEvent(group.events),
-            detail = "professionHistory",
+            detail = historyDetail or "professionHistory",
             detailValue = group.name,
         }
     end
     return rows, #visible
 end
 
-local function ProfessionHistoryModel(summary, context, events)
+local function ProfessionHistoryModel(summary, context, events, kind)
     local name = context.detailValue or "Profession"
     local list = {}
-    local all = Select(events, WBF.EventType.Profession)
+    local all = Select(events, kind or WBF.EventType.Profession)
     for index = 1, #all do
         local event = all[index]
         if not (event.meta and event.meta.surface == false) and ProfessionName(event) == name then
@@ -895,7 +897,7 @@ local function ProfessionHistoryModel(summary, context, events)
     local model = Base(summary, context, name, true)
     model.summary = WBF.Format.CountLabel(#list, "change")
     model.sections[1] = { rows = RowsOf(list, ProfessionRow) }
-    return Finish(model, "No profession changes recorded for " .. name .. " during this period.")
+    return Finish(model, "No " .. (kind == WBF.EventType.WeaponSkill and "skill" or "profession") .. " changes recorded for " .. name .. " during this period.")
 end
 
 local function ReputationRows(events)
@@ -1032,9 +1034,9 @@ local function RenownFactionModel(summary, context, events)
     local faction = context.detailValue or "Renown"
     local rows = RenownHistoryRows(events, faction)
     local model = Base(summary, context, faction, true)
-    model.summary = WBF.Format.CountLabel(#rows, "renown change")
+    model.summary = WBF.Format.CountLabel(#rows, WBF.Client.RenownName():lower() .. " change")
     model.sections[1] = { rows = rows }
-    return Finish(model, "No renown changes recorded for " .. faction .. " during this period.")
+    return Finish(model, "No " .. WBF.Client.RenownName():lower() .. " changes recorded for " .. faction .. " during this period.")
 end
 
 local function ItemLevelEvents(events, guid)
@@ -1438,6 +1440,10 @@ local function CharacterModel(summary, context, events)
     if #professions > 0 then
         model.sections[#model.sections + 1] = { title = "Professions", rows = RowsOf(professions, ProfessionRow) }
     end
+    local weaponSkills = Select(events, WBF.EventType.WeaponSkill)
+    if #weaponSkills > 0 then
+        model.sections[#model.sections + 1] = { title = "Weapon Skills", rows = RowsOf(weaponSkills, ProfessionRow) }
+    end
 
     if (counts.prey or 0) > 0 or (counts.preyStarted or 0) > 0 then
         local title
@@ -1627,6 +1633,19 @@ end
 
 Renderers.professionHistory = ProfessionHistoryModel
 
+-- WoW: Forever weapon and Defense skills, kept apart from professions.
+Renderers.weaponSkills = function(summary, context, events)
+    local rows, total = ProfessionSummaryRows(events, WBF.EventType.WeaponSkill, "weaponSkillHistory")
+    local model = Base(summary, context, "Weapon Skills", true)
+    model.summary = WBF.Format.CountLabel(total, "change") .. " recorded    ·    " .. WBF.Format.CountLabel(#rows, "skill")
+    model.sections[1] = { rows = rows }
+    return Finish(model, "No weapon skill changes recorded during this period.")
+end
+
+Renderers.weaponSkillHistory = function(summary, context, events)
+    return ProfessionHistoryModel(summary, context, events, WBF.EventType.WeaponSkill)
+end
+
 Renderers.dungeons = function(summary, context, events)
     local rows, total = DungeonSummaryRows(events)
     local model = Base(summary, context, "Dungeons", true)
@@ -1651,7 +1670,7 @@ Renderers.reputation = function(summary, context, events)
     end
     local renown = RenownSummaryRows(events)
     if #renown > 0 then
-        model.sections[#model.sections + 1] = { title = "Renown", rows = renown }
+        model.sections[#model.sections + 1] = { title = WBF.Client.RenownName(), rows = renown }
     end
     return Finish(model, "No reputation recorded during this period.")
 end
@@ -1679,10 +1698,11 @@ end
 
 Renderers.renown = function(summary, context, events)
     local rows, total = RenownSummaryRows(events)
-    local model = Base(summary, context, "Renown", true)
-    model.summary = WBF.Format.CountLabel(total, "renown change") .. "    ·    " .. WBF.Format.CountLabel(#rows, "faction")
+    local name = WBF.Client.RenownName()
+    local model = Base(summary, context, name, true)
+    model.summary = WBF.Format.CountLabel(total, name:lower() .. " change") .. "    ·    " .. WBF.Format.CountLabel(#rows, "faction")
     model.sections[1] = { rows = rows }
-    return Finish(model, "No renown levels recorded during this period.")
+    return Finish(model, "No " .. name:lower() .. " levels recorded during this period.")
 end
 
 Renderers.renownFaction = RenownFactionModel

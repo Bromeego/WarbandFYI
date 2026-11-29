@@ -3,6 +3,7 @@
 --   lua tests/RunAll.lua
 
 local TESTS = {
+    "ActivityCollapseTest",
     "BackupChainTest",
     "CharacterDiscoveryTest",
     "ClientTest",

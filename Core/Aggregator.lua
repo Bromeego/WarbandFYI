@@ -36,6 +36,7 @@ local function EmptyCounts()
         delves = 0,
         highestDelve = 0,
         professions = 0,
+        weaponSkills = 0,
         crafts = 0,
         itemsCrafted = 0,
         concentrationSpent = 0,
@@ -217,6 +218,10 @@ AddCount = function(bucket, event)
             WBF.Professions.ApplyEvent(bucket, event)
         else
             bucket.professions = bucket.professions + 1
+        end
+    elseif kind == WBF.EventType.WeaponSkill then
+        if event.meta and event.meta.skillUp then
+            bucket.weaponSkills = (bucket.weaponSkills or 0) + 1
         end
     elseif kind == (WBF.EventType.Craft or "craft") then
         if WBF.Crafts and WBF.Crafts.ApplyEvent then
@@ -598,6 +603,7 @@ local function BuildHighlights(characters, totals, activity, resources)
     end
 
     if totals.renown > 0 then
+        local renownName = WBF.Client and WBF.Client.RenownName() or "Renown"
         local text
         for index = 1, #activity do
             local event = activity[index]
@@ -609,9 +615,9 @@ local function BuildHighlights(characters, totals, activity, resources)
         candidates[#candidates + 1] = {
             kind = "renown",
             score = 78,
-            title = "Renown increased",
-            value = text or "Renown",
-            detail = totals.renown > 1 and (totals.renown .. " renown levels") or nil,
+            title = renownName .. " increased",
+            value = text or renownName,
+            detail = totals.renown > 1 and (totals.renown .. " " .. renownName:lower() .. " levels") or nil,
             atlas = "MajorFactions_MapIcons_Centaur_Major",
             fallback = "Interface\\Icons\\Achievement_Reputation_01",
             open = "renown",

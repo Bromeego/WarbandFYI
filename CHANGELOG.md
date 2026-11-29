@@ -9,8 +9,14 @@ Notable changes to WarbandFYI are recorded here. Work that has not been publishe
 - A **minimap button** with the same Warband crest as the window header: left-click opens or closes WarbandFYI, right-click opens Settings, and drag it to move it around the minimap. It works on square minimaps too. The AddOns list and the minimap addon menu use the crest too. Turn it off with **Show minimap button** in Settings or `/wbfyi minimap`. WarbandFYI is also listed in the minimap's addon menu.
 - WarbandFYI now runs on **WoW: Forever** as well as Retail, from the same folder. On Forever it switches off what that game doesn't have: Delves, Prey hunts, player housing and the built-in retail raid-drop hunts (such as Invincible or the Onyxian Drake). Your own Collection Hunts and goals still work. Forever keeps its own saved data, separate from Retail. `/wbfyi status` now shows which client was detected. Retail is unchanged.
 
+### Changed
+
+- Repeated activity close together now shows as one line with a count. Twenty Heavy Leather crafts in a row read *Crafted: Heavy Leather x20* (crafts add up how many were made), a run of skill-ups reads as one range such as *Staves 92 → 110*, and other repeats show *(x3)*. The tooltip gives the count and the time range. This applies to Activity, the Dashboard's Recent Activity and a character's Overview, Professions and Activity tabs. Repeats more than 15 minutes apart, or on different characters, stay separate.
+
 ### Fixed
 
+- On WoW: Forever, weapon and Defense skill-ups (Staves, Unarmed, Two-Handed Maces and so on) no longer show up under Professions. They have their own **Weapon Skills** section, with a Dashboard tile, a detail page that groups them by skill (such as *Staves 93 → 184*), a count in each character's progress, and their own icon in Activity. Skill-ups already saved under Professions move to Weapon Skills the next time you log in. Nothing is deleted.
+- On WoW: Forever, the Legacy Reward Track is shown as **Legacy** instead of Renown, which Forever doesn't have. The highlight reads *Legacy increased: Legacy Track 1 → 2*, and the Dashboard tile, character progress and detail pages say Legacy too. Legacy events already saved are relabelled the next time you log in.
 - On WoW: Forever, characters show their full name with surname, such as *Miranora McFreshnton*, and the realm is the real realm. Previously the surname was saved as the realm. Characters already seen are corrected at their next login.
 - Items the game client doesn't have, such as retail holiday tokens on WoW: Forever, are no longer requested over and over, and no longer fill chat with "item_not_cached" lines when debug is on.
 - One tracker failing to start, or an event the game client doesn't recognise, no longer stops the rest of WarbandFYI or its window from loading. The error is still reported.
