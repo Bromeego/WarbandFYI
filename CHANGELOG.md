@@ -11,6 +11,7 @@ Notable changes to WarbandFYI are recorded here. Work that has not been publishe
 
 ### Changed
 
+- The Retail TOC now lists interface 12.1.7 (`120107`), so WarbandFYI loads on the current patch without "out of date".
 - Repeated activity close together now shows as one line with a count. Twenty Heavy Leather crafts in a row read *Crafted: Heavy Leather x20* (crafts add up how many were made), a run of skill-ups reads as one range such as *Staves 92 → 110*, and other repeats show *(x3)*. The tooltip gives the count and the time range. This applies to Activity, the Dashboard's Recent Activity and a character's Overview, Professions and Activity tabs. Repeats more than 15 minutes apart, or on different characters, stay separate.
 
 ### Fixed

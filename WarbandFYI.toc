@@ -1,4 +1,4 @@
-## Interface: 120105, 120100, 120007, 16001
+## Interface: 120107, 120105, 120100, 120007, 16001
 ## Title: WarbandFYI
 ## Notes: See what your Warband's been up to.
 ## Version: 0.2.0-dev.2j
