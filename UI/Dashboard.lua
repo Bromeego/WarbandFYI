@@ -764,7 +764,7 @@ local function TilesFor(summary)
             atlases = { "Professions-ChatIcon-Quality-Tier1" },
             fallback = "Interface\\Icons\\INV_Misc_Gear_01",
             tooltip = "New recipes learned during this period.",
-            open = "professions",
+            open = "recipes",
             group = "profession",
         })
     end

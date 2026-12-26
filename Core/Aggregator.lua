@@ -680,12 +680,55 @@ local function BuildHighlights(characters, totals, activity, resources)
     end
 
     if totals.professions > 0 then
-        local text
+        -- Summarise the busiest profession over the whole period (first rank
+        -- to last), not just the newest single skill-up.
+        local groups = {}
+        local order = {}
         for index = 1, #activity do
             local event = activity[index]
-            if event.eventType == WBF.EventType.Profession then
-                text = event.text
-                break
+            local meta = event.meta or {}
+            if event.eventType == WBF.EventType.Profession and meta.surface ~= false and not meta.recipe
+                and not meta.concentrationUsed and not meta.knowledge and not meta.knowledgeSpent then
+                local name = (meta.profession and meta.profession ~= "") and meta.profession or event.text
+                local key = tostring(event.guid) .. "|" .. tostring(name)
+                local group = groups[key]
+                if not group then
+                    group = { name = name, count = 0 }
+                    groups[key] = group
+                    order[#order + 1] = group
+                end
+                group.count = group.count + 1
+                -- Activity is newest first: the first rank seen is the end,
+                -- the last previous seen is the start.
+                if group.last == nil and tonumber(event.new) then
+                    group.last = tonumber(event.new)
+                end
+                if tonumber(event.previous) then
+                    group.first = tonumber(event.previous)
+                elseif tonumber(event.new) then
+                    group.first = tonumber(event.new)
+                end
+                group.text = group.text or event.text
+            end
+        end
+        local best
+        for index = 1, #order do
+            if not best or order[index].count > best.count then
+                best = order[index]
+            end
+        end
+        local text
+        local detail
+        if best then
+            if best.first and best.last and best.first ~= best.last then
+                text = best.name .. "  " .. WBF.Format.Progression(best.first, best.last)
+            else
+                text = best.text
+            end
+            if #order > 1 then
+                detail = totals.professions .. " skill changes across " .. #order .. " professions"
+            elseif best.count > 1 then
+                detail = best.count .. " skill changes"
             end
         end
         candidates[#candidates + 1] = {
@@ -693,7 +736,7 @@ local function BuildHighlights(characters, totals, activity, resources)
             score = 42,
             title = "Profession",
             value = text or "Skill increased",
-            detail = totals.professions > 1 and (totals.professions .. " skill changes") or nil,
+            detail = detail,
             atlas = "Professions-ChatIcon-Quality-Tier1",
             fallback = "Interface\\Icons\\INV_Misc_Gear_01",
             open = "professions",

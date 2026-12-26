@@ -1449,6 +1449,9 @@ function WBF.UI.DetailCategory(event)
         return "delves"
     end
     if kind == WBF.EventType.Profession then
+        if event.meta and event.meta.recipe then
+            return "recipes"
+        end
         return "professions"
     end
     if kind == WBF.EventType.WeaponSkill then

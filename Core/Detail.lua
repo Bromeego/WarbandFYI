@@ -37,6 +37,7 @@ local TITLES = {
     itemLevel = "Item Level",
     professions = "Professions",
     professionHistory = "Profession",
+    recipes = "Recipes Learned",
     weaponSkills = "Weapon Skills",
     weaponSkillHistory = "Weapon Skill",
     petBattles = "Pet Battles",
@@ -440,6 +441,27 @@ local function ProfessionRow(event)
     }
 end
 
+-- Recipe learns get their own page, so the skill-up views leave them out.
+local function IsRecipe(event)
+    return event.meta and event.meta.recipe == true
+end
+
+local function RecipeRow(event)
+    local meta = event.meta or {}
+    local lines = {}
+    Push(lines, CharacterName(event.guid))
+    Push(lines, Muted(WBF.Format.Ago(event.at)))
+    local name = meta.recipeName
+    if not name or name == "" then
+        name = WBF.Format.DisplayText(event.text or "New recipe learned"):gsub("^New recipe learned:%s*", "")
+    end
+    return {
+        title = name ~= "" and name or "New recipe",
+        lines = lines,
+        event = event,
+    }
+end
+
 local function PreyRow(event)
     local meta = event.meta or {}
     local lines = {}
@@ -834,7 +856,7 @@ local function ProfessionSummaryRows(events, kind, historyDetail)
     local list = Select(events, kind or WBF.EventType.Profession)
     local visible = {}
     for index = 1, #list do
-        if not (list[index].meta and list[index].meta.surface == false) then
+        if not (list[index].meta and list[index].meta.surface == false) and not IsRecipe(list[index]) then
             visible[#visible + 1] = list[index]
         end
     end
@@ -890,7 +912,7 @@ local function ProfessionHistoryModel(summary, context, events, kind)
     local all = Select(events, kind or WBF.EventType.Profession)
     for index = 1, #all do
         local event = all[index]
-        if not (event.meta and event.meta.surface == false) and ProfessionName(event) == name then
+        if not (event.meta and event.meta.surface == false) and not IsRecipe(event) and ProfessionName(event) == name then
             list[#list + 1] = event
         end
     end
@@ -1632,6 +1654,38 @@ Renderers.professions = function(summary, context, events)
 end
 
 Renderers.professionHistory = ProfessionHistoryModel
+
+-- Recipes learned, newest first, split by profession where the client named it.
+Renderers.recipes = function(summary, context, events)
+    local all = Select(events, WBF.EventType.Profession)
+    local list = {}
+    for index = 1, #all do
+        if IsRecipe(all[index]) then
+            list[#list + 1] = all[index]
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.at or 0) == (b.at or 0) then
+            return (a.id or 0) > (b.id or 0)
+        end
+        return (a.at or 0) > (b.at or 0)
+    end)
+    local model = Base(summary, context, "Recipes Learned", true)
+    model.summary = WBF.Format.CountLabel(#list, "recipe") .. " learned"
+    local groups = GroupByName(list, function(event)
+        local profession = event.meta and event.meta.profession
+        return (profession and profession ~= "") and profession or "Other"
+    end)
+    if #groups == 1 and groups[1].name == "Other" then
+        model.sections[1] = { rows = RowsOf(list, RecipeRow) }
+    else
+        for index = 1, #groups do
+            local group = groups[index]
+            model.sections[#model.sections + 1] = { title = group.name, rows = RowsOf(group.events, RecipeRow) }
+        end
+    end
+    return Finish(model, "No recipes learned during this period.")
+end
 
 -- WoW: Forever weapon and Defense skills, kept apart from professions.
 Renderers.weaponSkills = function(summary, context, events)
